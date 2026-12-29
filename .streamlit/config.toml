@@ -1,10 +1,13 @@
 [theme]
 base = "light"
-primaryColor = "#0D9488"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F0F5F7"
-textColor = "#172B3A"
+primaryColor = "#B84D47"
+backgroundColor = "#FAFAF9"
+secondaryBackgroundColor = "#E2E4E5"
+textColor = "#292B2D"
 font = "sans serif"
+dataframeBorderColor = "#C8CCCD"
+dataframeHeaderBackgroundColor = "#DDE0E1"
+dataframeHeaderTextColor = "#292B2D"
 
 [browser]
 gatherUsageStats = false
