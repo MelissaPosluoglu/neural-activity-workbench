@@ -1,10 +1,15 @@
 """Numerical regression tests (unittest and pytest compatible)."""
 import unittest
+from contextlib import nullcontext
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+import sys
 import numpy as np
 from neuroscope.workbench import (
     Recording, intervals, intersect, exposure, raster, population_activity,
     firing_rates, isi_ms, unit_summary, autocorrelogram, head_direction_tuning,
-    synthetic_recording,
+    synthetic_recording, normalize_epoch_tags, from_nwb,
 )
 
 
@@ -99,6 +104,43 @@ class WorkbenchTests(unittest.TestCase):
         self.assertTrue(table.unit_1_hz.iloc[1:].isna().all())
         self.assertTrue(np.isnan(summary.mean_resultant_length.iloc[0])
                         if summary.mean_resultant_length.iloc[0] is not None else True)
+
+    def test_normalize_nwb_epoch_tags(self):
+        self.assertEqual(normalize_epoch_tags(["wake"]), ("wake",))
+        self.assertEqual(normalize_epoch_tags(np.array(["sleep"])), ("sleep",))
+        self.assertEqual(normalize_epoch_tags("['sleep']"), ("sleep",))
+        self.assertEqual(normalize_epoch_tags(b" Wake "), ("wake",))
+        self.assertEqual(normalize_epoch_tags(["wake", "artifact", "wake"]), ("wake", "artifact"))
+        self.assertEqual(normalize_epoch_tags([]), ())
+        with self.assertRaises(ValueError):
+            normalize_epoch_tags("[not_a_literal]")
+        with self.assertRaises(ValueError):
+            normalize_epoch_tags(42)
+
+    def test_adapter_expands_real_nwb_tag_shapes(self):
+        support = SimpleNamespace(start=np.array([0.]), end=np.array([8.]))
+        class Units(dict):
+            time_support = support
+            def getby_category(self, name):
+                return {"adn": self}
+        units = Units({1: SimpleNamespace(index=np.array([.5, 2.5, 4.5, 6.5]))})
+        epochs = SimpleNamespace(
+            start=np.array([0., 2., 4., 6.]), end=np.array([2., 4., 6., 8.]),
+            tags=[np.array(["wake"]), ["sleep"], "['wake']", ["sleep", "artifact"]],
+        )
+        hd = SimpleNamespace(index=np.arange(9.), values=np.zeros(9), time_support=support)
+        dataset = {"units": units, "epochs": epochs, "ry": hd}
+        fake_loader = SimpleNamespace(open_dataset=lambda _: nullcontext(dataset))
+        with patch.dict(sys.modules, {"neuroscope.data_loader": fake_loader}):
+            rec = from_nwb(Path("example.nwb"))
+        self.assertEqual(rec.phases, ["artifact", "sleep", "wake"])
+        np.testing.assert_array_equal(rec.phase("wake"), [[0, 2], [4, 6]])
+        np.testing.assert_array_equal(rec.phase("sleep"), [[2, 4], [6, 8]])
+        np.testing.assert_array_equal(rec.phase("artifact"), [[6, 8]])
+        rates = firing_rates(rec, [1])
+        self.assertEqual(rates.count_a.iloc[0], 2)
+        self.assertEqual(rates.count_b.iloc[0], 2)
+        self.assertEqual(rec.locations, {1: "adn"})
 
     def test_synthetic_is_deterministic_and_analyzable(self):
         a,b=synthetic_recording(),synthetic_recording()

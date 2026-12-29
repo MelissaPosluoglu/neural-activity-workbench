@@ -3,6 +3,7 @@
 Times are seconds; all observation intervals are half-open [start, end).
 No analysis joins spike pairs across gaps in observation.
 """
+import ast
 from dataclasses import dataclass
 from typing import Hashable
 import numpy as np
@@ -241,6 +242,40 @@ def head_direction_tuning(recording, unit_ids, bins=36, phase="wake"):
     return table, pd.DataFrame(summaries)
 
 
+def normalize_epoch_tags(value):
+    """Expand NWB tag arrays into individual labels, retaining multi-label epochs.
+
+    NWB commonly stores epoch tags as lists or NumPy arrays. Some readers
+    expose the list as a string representation. Decode only literal
+    list/tuple representations; never execute or silently invent labels.
+    """
+    if isinstance(value, np.ndarray):
+        return normalize_epoch_tags(value.tolist())
+    if isinstance(value, (list, tuple)):
+        return tuple(dict.fromkeys(label for item in value
+                                  for label in normalize_epoch_tags(item)))
+    if isinstance(value, bytes):
+        value = value.decode("utf-8")
+    if not isinstance(value, str):
+        raise ValueError(f"Unsupported NWB epoch tag type: {type(value).__name__}")
+    value = value.strip()
+    if ((value.startswith("[") and value.endswith("]")) or
+            (value.startswith("(") and value.endswith(")"))):
+        if len(value) > 2048:
+            raise ValueError("NWB epoch tag literal is too long.")
+        try:
+            parsed = ast.literal_eval(value)
+        except (ValueError, SyntaxError) as error:
+            raise ValueError(f"Malformed NWB epoch tag: {value!r}") from error
+        if not isinstance(parsed, (list, tuple)):
+            raise ValueError("NWB epoch tag literal must represent a list or tuple.")
+        return normalize_epoch_tags(parsed)
+    if not value:
+        return ()
+    canonical = value.casefold()
+    return (canonical if canonical in {"wake", "sleep"} else value,)
+
+
 def from_nwb(path):
     """Materialize data while the original Pynapple NWB handle is open."""
     from .data_loader import open_dataset
@@ -255,8 +290,9 @@ def from_nwb(path):
             pass
         to_intervals = lambda item: np.column_stack((item.start, item.end))
         return Recording(path.name, "Local NWB recording", to_intervals(spikes.time_support),
-                         [(str(tag), float(a), float(b)) for tag, a, b
-                          in zip(epochs.tags, epochs.start, epochs.end)],
+                         [(label, float(a), float(b)) for tag, a, b
+                          in zip(epochs.tags, epochs.start, epochs.end)
+                          for label in normalize_epoch_tags(tag)],
                          {u: np.asarray(spikes[u].index, dtype=float).copy() for u in spikes.keys()},
                          mapping, np.asarray(hd.index, dtype=float).copy(),
                          np.asarray(hd.values, dtype=float).reshape(-1).copy(),
