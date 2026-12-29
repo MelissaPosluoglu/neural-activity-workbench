@@ -1,4 +1,4 @@
-name: NeuroScope CI
+name: Neural Activity Workbench CI
 
 on:
   push:

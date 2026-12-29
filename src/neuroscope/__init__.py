@@ -1,1 +1,1 @@
-"""NeuroScope: Neural activity analysis and visualization."""
+"""Neural Activity Workbench. The neuroscope import namespace is retained for compatibility."""
