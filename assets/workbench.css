@@ -79,7 +79,29 @@ hr {border-color:var(--naw-rule)!important;margin:.35rem 0!important;}
   color:var(--naw-ink)!important;
 }
 .st-key-workspace button:hover {background:#D2D6D7!important;}
-.st-key-workspace button[aria-pressed="true"] {background:var(--naw-coral)!important;color:var(--naw-ink)!important;}
+/* Active workspace navigation */
+.st-key-workspace button:is(
+    [data-selected]:not([data-selected="false"]),
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-selected="true"]
+) {
+    background: var(--naw-coral) !important;
+    color: var(--naw-ink) !important;
+    border: 1px solid var(--naw-coral-dark) !important;
+    box-shadow: inset 0 -3px 0 var(--naw-coral-dark) !important;
+    font-weight: 700 !important;
+}
+
+.st-key-workspace button:is(
+    [data-selected]:not([data-selected="false"]),
+    [aria-pressed="true"],
+    [aria-checked="true"],
+    [aria-selected="true"]
+) p {
+    color: var(--naw-ink) !important;
+    font-weight: 700 !important;
+}
 .st-key-workspace button:focus-visible,
 [data-testid="stDownloadButton"] button:focus-visible {outline:3px solid var(--naw-coral-dark)!important;outline-offset:2px;}
 .st-key-naw_masthead [data-baseweb="select"] > div {
